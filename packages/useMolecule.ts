@@ -42,12 +42,10 @@ type ReactMoleculeArgs<
 > = TProps extends void
 	? []
 	: IsAllOptional<TProps> extends true
-		?
-				| [props?: StaticMoleculeProps<TProps, TSource>]
-				| [props: MoleculePropsGetter<TProps>, deps: DependencyList]
-		:
-				| [props: StaticMoleculeProps<TProps, TSource>]
-				| [props: MoleculePropsGetter<TProps>, deps: DependencyList];
+		? | [props?: StaticMoleculeProps<TProps, TSource>]
+			| [props: MoleculePropsGetter<TProps>, deps: DependencyList]
+		: | [props: StaticMoleculeProps<TProps, TSource>]
+			| [props: MoleculePropsGetter<TProps>, deps: DependencyList];
 
 function schedulePendingDispose<
 	TReturn extends object,
