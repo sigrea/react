@@ -182,11 +182,13 @@ export function useMolecule<
 			}
 
 			if (!latest.disposed && latest.subscribers === 0) {
-				unmountMolecule(instance);
-
-				const token = Symbol("pending-dispose");
-				latest.pendingDisposeToken = token;
-				schedulePendingDispose(stateRef, instance, token);
+				try {
+					unmountMolecule(instance);
+				} finally {
+					const token = Symbol("pending-dispose");
+					latest.pendingDisposeToken = token;
+					schedulePendingDispose(stateRef, instance, token);
+				}
 			}
 		};
 	}, [instance]);
