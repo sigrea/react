@@ -13,8 +13,11 @@ import {
 	type Signal,
 	disposeTrackedMolecules,
 	molecule,
+	onDispose,
 	onMount,
+	onUnmount,
 	signal,
+	trackMolecule,
 	watch,
 } from "@sigrea/core";
 
@@ -52,6 +55,33 @@ describe("useMolecule mount lifecycle", () => {
 		await root.render(createElement(TestComponent));
 
 		expect(onMountCallback).toHaveBeenCalledTimes(1);
+	});
+
+	it("disposes the molecule even when unmount cleanup throws", async () => {
+		const failure = new Error("unmount cleanup failed");
+		const dispose = vi.fn();
+		const testMolecule = molecule(() => {
+			onDispose(dispose);
+			onUnmount(() => {
+				throw failure;
+			});
+			return {};
+		});
+
+		function TestComponent() {
+			trackMolecule(useMolecule(testMolecule));
+			return null;
+		}
+
+		await root.render(createElement(TestComponent));
+		expect(dispose).not.toHaveBeenCalled();
+
+		await expect(root.unmount()).rejects.toThrow(
+			expect.objectContaining({ errors: [failure] }),
+		);
+		await flushMicrotasks();
+
+		expect(dispose).toHaveBeenCalledTimes(1);
 	});
 
 	it("defers watch execution until after mount", async () => {
