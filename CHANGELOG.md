@@ -1,5 +1,17 @@
 # @sigrea/react
 
+## v0.7.3
+
+[compare changes](https://github.com/sigrea/react/compare/v0.7.2...v0.7.3)
+
+### 🩹 Fixes
+
+- Dispose molecules when unmount cleanup throws ([#36](https://github.com/sigrea/react/pull/36)).
+
+### ❤️ Contributors
+
+- Aose ([@aose-yuu](https://github.com/aose-yuu))
+
 ## v0.7.2
 
 [compare changes](https://github.com/sigrea/react/compare/v0.7.1...v0.7.2)

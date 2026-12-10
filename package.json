@@ -1,6 +1,6 @@
 {
 	"name": "@sigrea/react",
-	"version": "0.7.2",
+	"version": "0.7.3",
 	"description": "React hooks for Sigrea molecules and signals.",
 	"keywords": [
 		"molecule",
