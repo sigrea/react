@@ -15,7 +15,7 @@ export default defineConfig({
 		entry: ["index.ts"],
 		format: ["esm", "cjs"],
 		dts: true,
-		banner: '"use client";',
+		banner: { js: '"use client";' },
 		outExtensions: ({ format }) => ({
 			js: format === "es" ? ".mjs" : ".cjs",
 			dts: format === "es" ? ".d.ts" : ".d.cts",
