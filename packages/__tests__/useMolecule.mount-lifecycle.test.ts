@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { StrictMode, createElement } from "react";
 import {
 	afterEach,
 	beforeEach,
@@ -55,6 +55,74 @@ describe("useMolecule mount lifecycle", () => {
 		await root.render(createElement(TestComponent));
 
 		expect(onMountCallback).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		{ name: "the initial mount", strictMode: false, failingAttempt: 1 },
+		{ name: "the Strict Mode replay", strictMode: true, failingAttempt: 2 },
+	])(
+		"releases setup resources when $name fails",
+		async ({ strictMode, failingAttempt }) => {
+			const failure = new Error("mount failed");
+			const source = new EventTarget();
+			const listener = vi.fn();
+			let mountAttempts = 0;
+			const testMolecule = molecule(() => {
+				const handleChange = () => listener();
+				source.addEventListener("change", handleChange);
+				onDispose(() => source.removeEventListener("change", handleChange));
+				onMount(() => {
+					mountAttempts += 1;
+					if (mountAttempts === failingAttempt) {
+						source.dispatchEvent(new Event("change"));
+						throw failure;
+					}
+				});
+				return {};
+			});
+
+			function TestComponent() {
+				trackMolecule(useMolecule(testMolecule));
+				return null;
+			}
+
+			const view = createElement(TestComponent);
+			await expect(
+				root.render(strictMode ? createElement(StrictMode, null, view) : view),
+			).rejects.toBe(failure);
+			expect(listener).toHaveBeenCalledTimes(1);
+
+			source.dispatchEvent(new Event("change"));
+			expect(listener).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it("reports both errors when mounting and disposal fail", async () => {
+		const mountError = new Error("mount failed");
+		const disposeError = new Error("disposal failed");
+		const testMolecule = molecule(() => {
+			onMount(() => {
+				throw mountError;
+			});
+			onDispose(() => {
+				throw disposeError;
+			});
+			return {};
+		});
+
+		function TestComponent() {
+			useMolecule(testMolecule);
+			return null;
+		}
+
+		await expect(root.render(createElement(TestComponent))).rejects.toThrow(
+			expect.objectContaining({
+				errors: [
+					mountError,
+					expect.objectContaining({ errors: [disposeError] }),
+				],
+			}),
+		);
 	});
 
 	it("disposes the molecule even when unmount cleanup throws", async () => {
