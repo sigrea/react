@@ -164,10 +164,26 @@ export function useMolecule<
 			state.pendingDisposeToken = null;
 		}
 
-		state.subscribers += 1;
-		if (state.subscribers === 1) {
-			mountMolecule(instance);
+		if (state.subscribers === 0) {
+			try {
+				mountMolecule(instance);
+			} catch (mountError) {
+				if (stateRef.current === state) {
+					stateRef.current = undefined;
+				}
+
+				try {
+					disposeMolecule(instance);
+				} catch (disposeError) {
+					throw new AggregateError(
+						[mountError, disposeError],
+						"Failed to mount molecule instance; disposal also failed.",
+					);
+				}
+				throw mountError;
+			}
 		}
+		state.subscribers += 1;
 
 		return () => {
 			const latest = stateRef.current;
