@@ -351,18 +351,8 @@ createRoot(document.getElementById("root")!).render(<App />);
 
 ## Development
 
-Install [Vite+](https://viteplus.dev/guide/), then run:
-
-```sh
-vp env install
-vp install --frozen-lockfile
-vp run cicheck
-```
-
-Run `vp run dev` to start the playground.
-
 See [CONTRIBUTING.md](https://github.com/sigrea/react/blob/main/CONTRIBUTING.md)
-for individual commands and the release workflow.
+for development and release commands.
 
 ## License
 
