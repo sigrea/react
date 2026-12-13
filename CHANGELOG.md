@@ -1,5 +1,11 @@
 # @sigrea/react
 
+## v0.7.4
+
+[compare changes](https://github.com/sigrea/react/compare/v0.7.3...v0.7.4)
+
+Dispose the molecule if a mount callback throws. If disposal also throws, report both errors. ([#45](https://github.com/sigrea/react/pull/45))
+
 ## v0.7.3
 
 [compare changes](https://github.com/sigrea/react/compare/v0.7.2...v0.7.3)
