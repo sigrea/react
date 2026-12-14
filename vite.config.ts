@@ -13,14 +13,10 @@ export default defineConfig({
 	},
 	pack: {
 		entry: ["index.ts"],
-		format: ["esm", "cjs"],
 		dts: true,
 		banner: { js: '"use client";' },
-		outExtensions: ({ format }) => ({
-			js: format === "es" ? ".mjs" : ".cjs",
-			dts: format === "es" ? ".d.ts" : ".d.cts",
-		}),
-		attw: { profile: "strict", level: "error" },
+		fixedExtension: false,
+		attw: { profile: "esm-only", level: "error" },
 	},
 	test: {
 		environment: "jsdom",

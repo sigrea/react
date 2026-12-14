@@ -13,7 +13,8 @@ Sigrea signals and mounts molecules with the component lifecycle.
 npm install @sigrea/react @sigrea/core react react-dom
 ```
 
-Requires React 18+ and Node.js 24 or later.
+The package ships as ESM and requires React 18 or 19, Sigrea core 0.8, and
+Node.js 26 or later.
 
 Install [`@sigrea/use`][sigrea-use] too if your shared molecules use helpers
 from that package, such as `createEvents`.
