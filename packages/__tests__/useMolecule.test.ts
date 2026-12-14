@@ -278,12 +278,16 @@ describe("useMolecule", () => {
 		const replacementCount = signal(0);
 		const cleanup = vi.fn();
 		const mountReplacement = vi.fn();
+		const cleanupReplacement = vi.fn();
 		const first = molecule(() => {
 			onMount(() => cleanup);
 			return { count };
 		});
 		const replacement = molecule(() => {
-			onMount(mountReplacement);
+			onMount(() => {
+				mountReplacement();
+				return cleanupReplacement;
+			});
 			return { count: replacementCount };
 		});
 		let ready = false;
@@ -332,6 +336,25 @@ describe("useMolecule", () => {
 		expect(cleanup).toHaveBeenCalledTimes(1);
 		await root.unmount();
 		expect(cleanup).toHaveBeenCalledTimes(1);
+		expect(cleanupReplacement).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not trigger a render loop when a factory is created inline", async () => {
+		const mount = vi.fn();
+		function Model({ value }: { value: number }) {
+			const model = useMolecule(
+				molecule(() => {
+					onMount(mount);
+					return { value };
+				}),
+			);
+			return createElement("span", null, model.value);
+		}
+
+		await root.render(createElement(Model, { value: 1 }));
+		await root.render(createElement(Model, { value: 2 }));
+		expect(root.container.textContent).toBe("2");
+		expect(mount).toHaveBeenCalledTimes(2);
 	});
 
 	it.skipIf(!("Activity" in React))(

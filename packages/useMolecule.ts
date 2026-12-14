@@ -101,11 +101,15 @@ export function useMolecule<
 	}
 
 	// A replacement belongs to the render until React commits it.
-	const [stored, setStored] = useState(() => (first.current ??= createState()));
-	let state = stored;
-	if (state.molecule !== molecule || state.disposed) {
-		state = createState();
-		setStored(state);
+	const [, refresh] = useState(0);
+	const committed = useRef<MoleculeState<TReturn, TProps> | undefined>(
+		undefined,
+	);
+	const stored = committed.current ?? first.current;
+	const state =
+		stored?.molecule === molecule && !stored.disposed ? stored : createState();
+	if (stored === undefined) {
+		first.current = state;
 	}
 	const { instance } = state;
 
@@ -126,7 +130,7 @@ export function useMolecule<
 	useIsomorphicLayoutEffect(() => {
 		first.current = undefined;
 		if (state.disposed) {
-			setStored(createState());
+			refresh((version) => version + 1);
 			return;
 		}
 		state.pendingDisposeToken = null;
@@ -143,6 +147,7 @@ export function useMolecule<
 			}
 			throw mountError;
 		}
+		committed.current = state;
 
 		return () => {
 			try {
