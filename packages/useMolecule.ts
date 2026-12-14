@@ -125,6 +125,10 @@ export function useMolecule<
 
 	useIsomorphicLayoutEffect(() => {
 		first.current = undefined;
+		if (state.disposed) {
+			setStored(createState());
+			return;
+		}
 		state.pendingDisposeToken = null;
 		try {
 			mountMolecule(instance);

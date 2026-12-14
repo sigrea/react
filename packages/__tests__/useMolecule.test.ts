@@ -1,4 +1,12 @@
-import { Suspense, act, createElement, startTransition, useState } from "react";
+import * as React from "react";
+import {
+	Suspense,
+	act,
+	createElement,
+	memo,
+	startTransition,
+	useState,
+} from "react";
 import {
 	afterEach,
 	beforeEach,
@@ -325,6 +333,37 @@ describe("useMolecule", () => {
 		await root.unmount();
 		expect(cleanup).toHaveBeenCalledTimes(1);
 	});
+
+	it.skipIf(!("Activity" in React))(
+		"mounts a new molecule when Activity reveals a memoized component",
+		async () => {
+			const { Activity } = React;
+			const mount = vi.fn();
+			const cleanup = vi.fn();
+			const factory = molecule(() => {
+				onMount(() => {
+					mount();
+					return cleanup;
+				});
+				return { count: signal(0) };
+			});
+			const Model = memo(function Model() {
+				const model = useMolecule(factory);
+				return createElement("span", null, useSignal(model.count));
+			});
+			const child = createElement(Model);
+			const render = (mode: "visible" | "hidden") =>
+				root.render(createElement(Activity, { mode, children: child }));
+
+			await render("visible");
+			await render("hidden");
+			expect(cleanup).toHaveBeenCalledTimes(1);
+			await render("visible");
+			expect(mount).toHaveBeenCalledTimes(2);
+			await root.unmount();
+			expect(cleanup).toHaveBeenCalledTimes(2);
+		},
+	);
 });
 
 function expectReactUseMoleculeTypeErrors() {
