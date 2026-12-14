@@ -16,9 +16,6 @@ npm install @sigrea/react @sigrea/core react react-dom
 The package ships as ESM and requires React 18 or 19, Sigrea core 0.8, and
 Node.js 26 or later.
 
-Install [`@sigrea/use`][sigrea-use] too if your shared molecules use helpers
-from that package, such as `createEvents`.
-
 ## Quick Start
 
 Define state in a molecule. Mount that molecule in a component with
@@ -156,10 +153,8 @@ export function ProfileForm() {
 
 ## Controlled Values
 
-For controlled UI, keep the value in a controller molecule. A child molecule
-calls `send("update:open", next)` when it wants the value to change.
-[`@sigrea/use`][sigrea-use] provides [`createEvents()`][create-events] for this
-pattern.
+Keep the open state in the controller molecule. Pass the current value and
+an update callback to the child.
 
 ```tsx
 import {
@@ -168,46 +163,30 @@ import {
   molecule,
   readonly,
   signal,
-  toSignal,
 } from "@sigrea/core";
-import { createEvents } from "@sigrea/use";
 import { useMolecule, useSignal } from "@sigrea/react";
 
 type DialogProps = {
   open: boolean;
   disabled?: boolean;
-};
-
-type DialogEvents = {
-  "update:open": [next: boolean];
+  setOpen: (next: boolean) => void;
 };
 
 const DialogMolecule = molecule((props: DialogProps) => {
-  const { send, on } = createEvents<DialogEvents>();
-  const isOpen = toSignal(props, "open");
-  const isDisabled = computed(() => props.disabled ?? false);
-
-  const setOpen = async (next: boolean) => {
-    if (isDisabled.value || isOpen.value === next) {
-      return;
-    }
-
-    await send("update:open", next);
-  };
-
+  const canToggle = computed(() => !props.disabled);
   return {
-    on,
-    toggle: () => setOpen(!isOpen.value),
+    toggle() {
+      if (canToggle.value) props.setOpen(!props.open);
+    },
   };
 });
 
 const DialogControllerMolecule = molecule(() => {
   const isOpen = signal(false);
-  const dialog = get(DialogMolecule, () => ({ open: isOpen.value }));
-
-  dialog.on("update:open", (next) => {
+  const setOpen = (next: boolean) => {
     isOpen.value = next;
-  });
+  };
+  const dialog = get(DialogMolecule, () => ({ open: isOpen.value, setOpen }));
 
   return {
     isOpen: readonly(isOpen),
@@ -227,9 +206,8 @@ export function DialogButton() {
 }
 ```
 
-Components should not call `dialog.on(...)` in render. Put those event
-subscriptions in controller molecules. If a React wrapper needs an `open` and
-`onOpenChange` API, wire that at the component boundary.
+For a React component with `open` and `onOpenChange` props, wire them at the
+component boundary.
 
 ## API Reference
 
@@ -360,5 +338,3 @@ for development and release commands.
 MIT. See [LICENSE](./LICENSE).
 
 [core-cleanup-errors]: https://github.com/sigrea/core#handling-scope-cleanup-errors
-[create-events]: https://github.com/sigrea/use/tree/main/packages/use/createEvents
-[sigrea-use]: https://www.npmjs.com/package/@sigrea/use
