@@ -1,5 +1,13 @@
 # @sigrea/react
 
+## v0.8.0
+
+[compare changes](https://github.com/sigrea/react/compare/v0.7.4...v0.8.0)
+
+Ship a single ESM build with the React client directive. Requires Node.js 26 or later and Sigrea core 0.8. ([#50](https://github.com/sigrea/react/pull/50))
+
+For TypeScript projects using CommonJS, use `module: NodeNext` with TypeScript 5.8 or later.
+
 ## v0.7.4
 
 [compare changes](https://github.com/sigrea/react/compare/v0.7.3...v0.7.4)
