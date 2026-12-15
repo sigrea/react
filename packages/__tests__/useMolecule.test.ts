@@ -1,4 +1,12 @@
-import { createElement } from "react";
+import * as React from "react";
+import {
+	Suspense,
+	act,
+	createElement,
+	memo,
+	startTransition,
+	useState,
+} from "react";
 import {
 	afterEach,
 	beforeEach,
@@ -13,7 +21,9 @@ import {
 	computed,
 	disposeTrackedMolecules,
 	molecule,
+	onMount,
 	onUnmount,
+	signal,
 } from "@sigrea/core";
 
 import { useMolecule } from "../useMolecule";
@@ -262,6 +272,121 @@ describe("useMolecule", () => {
 		expect(cleanups).toHaveBeenCalledTimes(2);
 		expect(cleanups).toHaveBeenLastCalledWith("b");
 	});
+
+	it("keeps the displayed molecule mounted while its replacement suspends", async () => {
+		const count = signal(0);
+		const replacementCount = signal(0);
+		const cleanup = vi.fn();
+		const mountReplacement = vi.fn();
+		const cleanupReplacement = vi.fn();
+		const first = molecule(() => {
+			onMount(() => cleanup);
+			return { count };
+		});
+		const replacement = molecule(() => {
+			onMount(() => {
+				mountReplacement();
+				return cleanupReplacement;
+			});
+			return { count: replacementCount };
+		});
+		let ready = false;
+		let resolveReplacement: () => void = () => {};
+		const pending = new Promise<void>((resolve) => {
+			resolveReplacement = () => {
+				ready = true;
+				resolve();
+			};
+		});
+		let switchToReplacement: () => void = () => {};
+
+		function Model({ switching }: { switching: boolean }) {
+			const model = useMolecule(switching ? replacement : first);
+			const value = useSignal(model.count);
+			if (switching && !ready) {
+				throw pending;
+			}
+			return createElement("span", null, value);
+		}
+
+		function App() {
+			const [switching, setSwitching] = useState(false);
+			switchToReplacement = () => setSwitching(true);
+			return createElement(
+				Suspense,
+				{ fallback: "waiting" },
+				createElement(Model, { switching }),
+			);
+		}
+
+		await root.render(createElement(App));
+		await act(async () => {
+			startTransition(switchToReplacement);
+		});
+		expect(cleanup).not.toHaveBeenCalled();
+		await act(async () => {
+			count.value = 1;
+		});
+		expect(root.container.textContent).toBe("1");
+		await act(async () => {
+			resolveReplacement();
+		});
+		expect(root.container.textContent).toBe("0");
+		expect(mountReplacement).toHaveBeenCalledTimes(1);
+		expect(cleanup).toHaveBeenCalledTimes(1);
+		await root.unmount();
+		expect(cleanup).toHaveBeenCalledTimes(1);
+		expect(cleanupReplacement).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not trigger a render loop when a factory is created inline", async () => {
+		const mount = vi.fn();
+		function Model({ value }: { value: number }) {
+			const model = useMolecule(
+				molecule(() => {
+					onMount(mount);
+					return { value };
+				}),
+			);
+			return createElement("span", null, model.value);
+		}
+
+		await root.render(createElement(Model, { value: 1 }));
+		await root.render(createElement(Model, { value: 2 }));
+		expect(root.container.textContent).toBe("2");
+		expect(mount).toHaveBeenCalledTimes(2);
+	});
+
+	it.skipIf(!("Activity" in React))(
+		"mounts a new molecule when Activity reveals a memoized component",
+		async () => {
+			const { Activity } = React;
+			const mount = vi.fn();
+			const cleanup = vi.fn();
+			const factory = molecule(() => {
+				onMount(() => {
+					mount();
+					return cleanup;
+				});
+				return { count: signal(0) };
+			});
+			const Model = memo(function Model() {
+				const model = useMolecule(factory);
+				return createElement("span", null, useSignal(model.count));
+			});
+			const child = createElement(Model);
+			const render = (mode: "visible" | "hidden") =>
+				root.render(createElement(Activity, { mode, children: child }));
+
+			await render("visible");
+			await render("hidden");
+			expect(cleanup).toHaveBeenCalledTimes(1);
+			await render("visible");
+			expect(mount).toHaveBeenCalledTimes(2);
+			await root.unmount();
+			expect(cleanup).toHaveBeenCalledTimes(2);
+		},
+	);
 });
 
 function expectReactUseMoleculeTypeErrors() {

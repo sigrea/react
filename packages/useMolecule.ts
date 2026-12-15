@@ -1,5 +1,5 @@
-import type { DependencyList, MutableRefObject } from "react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import type { DependencyList } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const hasDocument = typeof globalThis.document !== "undefined";
 const useIsomorphicLayoutEffect = hasDocument ? useLayoutEffect : useEffect;
@@ -23,7 +23,6 @@ import {
 interface MoleculeState<TReturn extends object, TProps extends object | void> {
 	instance: MoleculeInstance<TReturn, TProps>;
 	molecule: MoleculeFactory<TReturn, TProps>;
-	subscribers: number;
 	disposed: boolean;
 	pendingDisposeToken: symbol | null;
 	livePropsDeps: DependencyList | undefined;
@@ -47,30 +46,26 @@ type ReactMoleculeArgs<
 		: | [props: StaticMoleculeProps<TProps, TSource>]
 			| [props: MoleculePropsGetter<TProps>, deps: DependencyList];
 
-function schedulePendingDispose<
-	TReturn extends object,
-	TProps extends object | void,
->(
-	stateRef: MutableRefObject<MoleculeState<TReturn, TProps> | undefined>,
-	instance: MoleculeInstance<TReturn, TProps>,
-	token: symbol,
+function disposeState<T extends object, P extends object | void>(
+	state: MoleculeState<T, P>,
 ): void {
-	queueMicrotask(() => {
-		const current = stateRef.current;
-		if (
-			current === undefined ||
-			current.instance !== instance ||
-			current.subscribers > 0 ||
-			current.disposed ||
-			current.pendingDisposeToken !== token
-		) {
-			return;
-		}
+	if (state.disposed) {
+		return;
+	}
+	state.disposed = true;
+	state.pendingDisposeToken = null;
+	disposeMolecule(state.instance);
+}
 
-		current.disposed = true;
-		current.pendingDisposeToken = null;
-		stateRef.current = undefined;
-		disposeMolecule(instance);
+function schedulePendingDispose<T extends object, P extends object | void>(
+	state: MoleculeState<T, P>,
+): void {
+	const token = Symbol();
+	state.pendingDisposeToken = token;
+	queueMicrotask(() => {
+		if (state.pendingDisposeToken === token) {
+			disposeState(state);
+		}
 	});
 }
 
@@ -85,129 +80,83 @@ export function useMolecule<
 	const propsSource = args[0];
 	const propsDeps = resolvePropsDeps(propsSource, args[1]);
 
-	const stateRef = useRef<MoleculeState<TReturn, TProps> | undefined>(
-		undefined,
-	);
-
-	const currentState = stateRef.current;
-	const shouldRemount =
-		currentState === undefined || currentState.molecule !== molecule;
-
-	if (shouldRemount) {
-		if (currentState !== undefined) {
-			currentState.pendingDisposeToken = null;
-			disposeMolecule(currentState.instance);
-			stateRef.current = undefined;
-		}
-
+	const first = useRef<MoleculeState<TReturn, TProps> | undefined>(undefined);
+	function createState(): MoleculeState<TReturn, TProps> {
 		const initialProps = resolveProps(propsSource);
 		const moleculeArgs =
 			initialProps === undefined
 				? ([] as MoleculeArgs<TProps>)
 				: ([initialProps as TProps] as MoleculeArgs<TProps>);
-
-		const nextState: MoleculeState<TReturn, TProps> = {
+		const state: MoleculeState<TReturn, TProps> = {
 			instance: molecule(...moleculeArgs),
 			molecule,
-			subscribers: 0,
 			disposed: false,
 			pendingDisposeToken: null,
-			livePropsDeps:
-				propsDeps === undefined ? undefined : snapshotDependencies(propsDeps),
+			livePropsDeps: propsDeps === undefined ? undefined : [...propsDeps],
 		};
-		stateRef.current = nextState;
-
 		if (isServerEnvironment) {
-			const token = Symbol("pending-server-dispose");
-			nextState.pendingDisposeToken = token;
-			schedulePendingDispose(stateRef, nextState.instance, token);
+			schedulePendingDispose(state);
 		}
+		return state;
 	}
 
-	const state = stateRef.current;
-	if (state === undefined) {
-		throw new Error(
-			"useMolecule failed to mount the requested molecule instance.",
+	// A replacement belongs to the render until React commits it.
+	const [, refresh] = useState(0);
+	const committed = useRef<MoleculeState<TReturn, TProps> | undefined>(
+		undefined,
+	);
+	const stored = committed.current ?? first.current;
+	const state =
+		stored?.molecule === molecule && !stored.disposed ? stored : createState();
+	if (stored === undefined) {
+		first.current = state;
+	}
+	const { instance } = state;
+
+	useIsomorphicLayoutEffect(() => {
+		if (
+			propsDeps === undefined ||
+			areDependencyListsEqual(state.livePropsDeps, propsDeps)
+		) {
+			return;
+		}
+		updateMoleculeProps(
+			instance,
+			resolvePropsForUpdate<TProps, TSource>(propsSource),
 		);
-	}
-
-	const instance = state.instance;
-
-	useIsomorphicLayoutEffect(() => {
-		if (!isPropsGetter<TProps, TSource>(propsSource)) {
-			return;
-		}
-		if (propsDeps === undefined) {
-			return;
-		}
-
-		const state = stateRef.current;
-		if (state === undefined || state.instance !== instance) {
-			return;
-		}
-
-		if (areDependencyListsEqual(state.livePropsDeps, propsDeps)) {
-			return;
-		}
-
-		updateMoleculeProps(instance, resolvePropsForUpdate(propsSource));
-		state.livePropsDeps = snapshotDependencies(propsDeps);
-	}, [instance, ...(propsDeps ?? [])]);
+		state.livePropsDeps = [...propsDeps];
+	});
 
 	useIsomorphicLayoutEffect(() => {
-		const state = stateRef.current;
-		if (state === undefined || state.instance !== instance) {
-			return () => {};
+		first.current = undefined;
+		if (state.disposed) {
+			refresh((version) => version + 1);
+			return;
 		}
-
-		if (state.pendingDisposeToken !== null) {
-			state.pendingDisposeToken = null;
-		}
-
-		if (state.subscribers === 0) {
+		state.pendingDisposeToken = null;
+		try {
+			mountMolecule(instance);
+		} catch (mountError) {
 			try {
-				mountMolecule(instance);
-			} catch (mountError) {
-				if (stateRef.current === state) {
-					stateRef.current = undefined;
-				}
-
-				try {
-					disposeMolecule(instance);
-				} catch (disposeError) {
-					throw new AggregateError(
-						[mountError, disposeError],
-						"Failed to mount molecule instance; disposal also failed.",
-					);
-				}
-				throw mountError;
+				disposeState(state);
+			} catch (disposeError) {
+				throw new AggregateError(
+					[mountError, disposeError],
+					"Failed to mount molecule instance; disposal also failed.",
+				);
 			}
+			throw mountError;
 		}
-		state.subscribers += 1;
+		committed.current = state;
 
 		return () => {
-			const latest = stateRef.current;
-			if (latest === undefined || latest.instance !== instance) {
-				disposeMolecule(instance);
-				return;
-			}
-
-			latest.subscribers -= 1;
-			if (latest.subscribers < 0) {
-				latest.subscribers = 0;
-			}
-
-			if (!latest.disposed && latest.subscribers === 0) {
-				try {
-					unmountMolecule(instance);
-				} finally {
-					const token = Symbol("pending-dispose");
-					latest.pendingDisposeToken = token;
-					schedulePendingDispose(stateRef, instance, token);
-				}
+			try {
+				unmountMolecule(instance);
+			} finally {
+				schedulePendingDispose(state);
 			}
 		};
-	}, [instance]);
+	}, [state, instance]);
 
 	return instance;
 }
@@ -262,10 +211,6 @@ function resolvePropsDeps<
 	}
 
 	return deps;
-}
-
-function snapshotDependencies(deps: DependencyList): DependencyList {
-	return [...deps];
 }
 
 function areDependencyListsEqual(

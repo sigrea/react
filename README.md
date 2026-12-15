@@ -55,9 +55,9 @@ want TypeScript to enforce that. `useSignal()` also works with computed values.
 
 ## Molecules With Props
 
-Pass a props object when the molecule only needs the initial values. React keeps
-the same molecule instance while the factory stays the same, so object props are
-not resynced on each render.
+Pass a props object when the molecule only needs the initial values. The
+molecule keeps the same instance across ordinary renders with the same factory,
+so object props are not resynced on each render.
 
 ```tsx
 import { molecule, readonly, signal } from "@sigrea/core";
@@ -234,6 +234,10 @@ Mounts a molecule and returns its instance. `onMount`, `watch`, and
 `watchEffect` run after the component commits. In the browser they run before
 paint through `useLayoutEffect`. `onUnmount` runs when the component unmounts,
 then the molecule is disposed in a microtask.
+
+Hiding a component in `<Activity>` stops its molecule. On reveal, the hook
+creates a new instance if cleanup already disposed the previous one. Use
+`onMount()` for resources such as timers and subscriptions that need cleanup.
 
 If a molecule has no props, or all props are optional, you can omit the props
 argument.
